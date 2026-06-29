@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Memory Match</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+
+body{
+font-family:Arial,sans-serif;
+min-height:100vh;
+display:flex;
+flex-direction:column;
+align-items:center;
+background:linear-gradient(-45deg,#6a11cb,#2575fc,#00c9ff,#92fe9d);
+background-size:400% 400%;
+animation:bg 12s ease infinite;
+color:#fff;
+overflow-x:hidden;
+}
+
+@keyframes bg{
+0%{background-position:0% 50%}
+50%{background-position:100% 50%}
+100%{background-position:0% 50%}
+}
+
+h1{
+margin:20px 0;
+font-size:42px;
+text-shadow:2px 2px 8px #000;
+}
+
+#stats{
+display:flex;
+gap:20px;
+flex-wrap:wrap;
+justify-content:center;
+background:rgba(255,255,255,.15);
+padding:12px 22px;
+border-radius:15px;
+backdrop-filter:blur(10px);
+margin-bottom:15px;
+font-weight:bold;
+}
+
+button{
+padding:12px 22px;
+border:none;
+border-radius:10px;
+cursor:pointer;
+font-size:16px;
+background:#fff;
+transition:.3s;
+margin-bottom:20px;
+}
+
+button:hover{
+transform:scale(1.05);
+}
+
+#game{
+display:grid;
+grid-template-columns:repeat(4,90px);
+gap:15px;
+perspective:1000px;
+margin-bottom:30px;
+}
+
+.card{
+width:90px;
+height:90px;
+position:relative;
+transform-style:preserve-3d;
+transition:.6s;
+cursor:pointer;
+}
+
+.card.flip{
+transform:rotateY(180deg);
+}
+
+.face{
+position:absolute;
+width:100%;
+height:100%;
+display:flex;
+justify-content:center;
+align-items:center;
+font-size:42px;
+border-radius:12px;
+backface-visibility:hidden;
+box-shadow:0 6px 12px rgba(0,0,0,.3);
+}
+
+.front{
+background:#fff;
+color:#000;
+transform:rotateY(180deg);
+}
+
+.back{
+background:linear-gradient(135deg,#ff6b6b,#feca57);
+color:#fff;
+font-size:32px;
+}
+
+.match .front{
+background:#7bed9f;
+}
+
+.balloon,.confetti{
+position:fixed;
+top:-60px;
+font-size:32px;
+pointer-events:none;
+animation:fall linear forwards;
+}
+
+@keyframes fall{
+to{
+transform:translateY(120vh) rotate(720deg);
+opacity:0;
+}
+}
+
+#overlay{
+position:fixed;
+inset:0;
+background:rgba(0,0,0,.8);
+display:none;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+text-align:center;
+font-size:40px;
+z-index:999;
+}
+
+#overlay p{
+font-size:22px;
+margin:20px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🧠 Memory Match</h1>
+
+<div id="stats">
+<div>⏳ <span id="time">60</span>s</div>
+<div>🎯 <span id="moves">0</span></div>
+<div>⭐ <span id="stars">⭐⭐⭐</span></div>
+<div>🏆 Best: <span id="best">0</span>s</div>
+</div>
+
+<button onclick="start()">🔄 Restart</button>
+
+<div id="game"></div>
+
+<div id="overlay">
+<h2 id="result"></h2>
+<p id="summary"></p>
+<button onclick="start()">Play Again</button>
+</div>
+
+<script>
+
+const icons=[
+"🍎","🍎","🚀","🚀",
+"🐱","🐱","⚽","⚽",
+"🍕","🍕","🌸","🌸",
+"🎁","🎁","🐸","🐸"
+];
+
+const game=document.getElementById("game");
+const time=document.getElementById("time");
+const movesTxt=document.getElementById("moves");
+const stars=document.getElementById("stars");
+const best=document.getElementById("best");
+
+best.textContent=localStorage.best||0;
+
+let first=null;
+let second=null;
+let lock=false;
+let matched=0;
+let moves=0;
+let seconds=60;
+let timer;
+
+function shuffle(a){
+for(let i=a.length-1;i>0;i--){
+let j=Math.floor(Math.random()*(i+1));
+[a[i],a[j]]=[a[j],a[i]];
+}
+}
+
+function createCard(icon){
+
+let c=document.createElement("div");
+c.className="card";
+c.dataset.icon=icon;
+
+c.innerHTML=`
+<div class="face back">❓</div>
+<div class="face front">${icon}</div>
+`;
+
+c.onclick=()=>flip(c);
+
+return c;
+}
+
+function start(){
+
+clearInterval(timer);
+
+game.innerHTML="";
+document.getElementById("overlay").style.display="none";
+
+shuffle(icons);
+
+first=null;
+second=null;
+lock=false;
+matched=0;
+moves=0;
+seconds=60;
+
+movesTxt.textContent=0;
+time.textContent=60;
+stars.textContent="⭐⭐⭐";
+
+icons.forEach(icon=>{
+game.appendChild(createCard(icon));
+});
+
+timer=setInterval(()=>{
+
+seconds--;
+time.textContent=seconds;
+
+if(seconds==40) stars.textContent="⭐⭐";
+if(seconds==20) stars.textContent="⭐";
+
+if(seconds<=0){
+clearInterval(timer);
+gameOver();
+}
+
+},1000);
+
+}
+function flip(card){
+
+if(lock || card===first || card.classList.contains("match")) return;
+
+card.classList.add("flip");
+
+if(!first){
+first=card;
+return;
+}
+
+second=card;
+lock=true;
+moves++;
+movesTxt.textContent=moves;
+
+if(first.dataset.icon===second.dataset.icon){
+
+first.classList.add("match");
+second.classList.add("match");
+matched+=2;
+reset();
+
+if(matched===icons.length) win();
+
+}else{
+
+setTimeout(()=>{
+first.classList.remove("flip");
+second.classList.remove("flip");
+reset();
+},700);
+
+}
+
+}
+
+function reset(){
+first=null;
+second=null;
+lock=false;
+}
+
+function gameOver(){
+
+lock=true;
+clearInterval(timer);
+
+document.querySelectorAll(".card").forEach(c=>c.onclick=null);
+
+document.getElementById("result").innerHTML="😔 Better Luck Next Time!";
+document.getElementById("summary").innerHTML=
+`You matched ${matched/2} of ${icons.length/2} pairs.<br><br>
+Press <b>Play Again</b> to try once more!`;
+
+document.getElementById("overlay").style.display="flex";
+
+}
+
+function celebrate(){
+
+for(let i=0;i<40;i++){
+
+let b=document.createElement("div");
+b.className="balloon";
+b.innerHTML="🎈";
+b.style.left=Math.random()*100+"vw";
+b.style.animationDuration=(3+Math.random()*3)+"s";
+document.body.appendChild(b);
+
+setTimeout(()=>b.remove(),6000);
+
+}
+
+for(let i=0;i<120;i++){
+
+let c=document.createElement("div");
+c.className="confetti";
+c.innerHTML=Math.random()>.5?"🎉":"✨";
+c.style.left=Math.random()*100+"vw";
+c.style.fontSize=(12+Math.random()*20)+"px";
+c.style.animationDuration=(2+Math.random()*3)+"s";
+document.body.appendChild(c);
+
+setTimeout(()=>c.remove(),6000);
+
+}
+
+}
+
+function win(){
+
+clearInterval(timer);
+
+celebrate();
+
+let timeUsed=60-seconds;
+
+if(!localStorage.best || timeUsed<localStorage.best){
+localStorage.best=timeUsed;
+best.textContent=timeUsed;
+}
+
+document.getElementById("result").innerHTML="🏆 YOU WIN!";
+
+document.getElementById("summary").innerHTML=
+`
+🎯 Moves: <b>${moves}</b><br>
+⏱ Time Used: <b>${timeUsed} sec</b><br>
+⭐ Rating: <b>${stars.textContent}</b><br><br>
+Amazing Memory!
+`;
+
+document.getElementById("overlay").style.display="flex";
+
+}
+
+start();
+
+</script>
+
+</body>
+</html>
